@@ -24,6 +24,25 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+    - name: Validate Inputs
+      if: github.event_name == 'workflow_dispatch'
+      run: |
+        # Validate ARCH parameter: must be '32' or '64'
+        ARCH="${{ github.event.inputs.ARCH }}"
+        if [[ "$ARCH" != "32" && "$ARCH" != "64" ]]; then
+          echo "::error::Invalid ARCH parameter '$ARCH'. Must be '32' or '64'."
+          exit 1
+        fi
+
+        # Validate NAME parameter: must follow [rom_name]_[version]_[sdm430]_[arm64_or_32]_[gapps_or_vanila]
+        NAME="${{ github.event.inputs.NAME }}"
+        if [[ ! "$NAME" =~ ^[A-Za-z0-9]+_[A-Za-z0-9.]+_[A-Za-z0-9]+_([Aa][Rr][Mm](32|64))_([Gg]apps|[Vv]anila)$ ]]; then
+          echo "::error::Invalid NAME parameter '$NAME'. Expected format: [rom_name]_[version]_[sdm430]_[arm64_or_32]_[gapps_or_vanila]. Example: LineageOS_19.1_SDM439_ARM32_Gapps"
+          exit 1
+        fi
+
+        echo "Input validation passed: ARCH=$ARCH, NAME=$NAME"
+
     - name: Checkout Repository
       uses: actions/checkout@v2
 
