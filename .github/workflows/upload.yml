@@ -33,15 +33,51 @@ jobs:
         sudo apt install -y zip xz-utils unzip p7zip-full wget
         
     - name: Preparing Files
+      timeout-minutes: 30
       run: |
-        wget https://sourceforge.net/projects/samsung-galaxy-a01-m01/files/a11q.zip
-        git clone https://github.com/smiley9000/Custom-Rom-Builder-For-Samsung-Galaxy-A11-M11
+        # Download a11q.zip from SourceForge with retry logic
+        wget --tries=5 --timeout=60 --waitretry=10 --retry-connrefused \
+          --retry-on-http-error=429,500,502,503,504 \
+          https://sourceforge.net/projects/samsung-galaxy-a01-m01/files/a11q.zip
+
+        # Validate that a11q.zip was downloaded successfully
+        if [ ! -f "a11q.zip" ]; then
+          echo "ERROR: a11q.zip download failed"
+          exit 1
+        fi
+
+        # Clone with retries and shallow depth to reduce flakiness
+        for attempt in 1 2 3; do
+          echo "git clone attempt $attempt of 3..."
+          if git clone --depth=1 https://github.com/smiley9000/Custom-Rom-Builder-For-Samsung-Galaxy-A11-M11; then
+            echo "Clone succeeded on attempt $attempt"
+            break
+          fi
+          if [ "$attempt" -eq 3 ]; then
+            echo "ERROR: git clone failed after 3 attempts"
+            exit 1
+          fi
+          echo "Clone failed, retrying in 15 seconds..."
+          sleep 15
+        done
+
         unzip a11q.zip
         rm -r a11q.zip
 
     - name: Downloading your GSI
+      timeout-minutes: 60
       run: |
-        wget -P "./temp" ${{ github.event.inputs.GSI }} 
+        mkdir -p ./temp
+        wget --tries=5 --timeout=120 --waitretry=10 --retry-connrefused \
+          --retry-on-http-error=429,500,502,503,504 \
+          -P "./temp" ${{ github.event.inputs.GSI }}
+
+        # Validate that at least one file was downloaded into temp/
+        if [ -z "$(ls -A ./temp)" ]; then
+          echo "ERROR: GSI download failed — temp/ is empty"
+          exit 1
+        fi
+
         chmod 755 *
         chmod 755 ./bin/*
 
